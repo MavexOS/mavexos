@@ -739,9 +739,10 @@ async function boot() {
   const exMods = ["awk", "kibi", "mwget", "find", "xargs", "tar"].map((n) => R.registerModule(n, window["MAVEX_EXT_" + n.toUpperCase() + "_B64"]));
   const cfMod = R.registerModule("crabfetch", window.MAVEX_EXT_CRABFETCH_B64);
   const initMod = R.registerModule("init", window.MAVEX_EXT_INIT_B64);
+  const pkgMod = R.registerModule("pkg", window.MAVEX_EXT_PKG_B64);
   write("\x1b[1;36mMavexOS\x1b[0m bootloader: loading kernel...\n");
   if (!FAST) await sleep(350);
-  await coreutils; await brushMod; await mxu; await rgMod; await sedMod; await Promise.all(exMods); await dfMod; await cfMod; await initMod;
+  await coreutils; await brushMod; await mxu; await rgMod; await sedMod; await Promise.all(exMods); await dfMod; await cfMod; await initMod; await pkgMod;
   K.kmain();
   const restored = await PERSIST.init();
   write(restored < 0 ? "\x1b[1;33m[warn]\x1b[0m storage: IndexedDB unavailable, running RAM-only\n" : restored > 0 ? `[ \x1b[1;32m OK \x1b[0m ] storage: restored ${restored} entries from IndexedDB\n` : "[ \x1b[1;32m OK \x1b[0m ] storage: IndexedDB mounted (first boot on this device)\n");
@@ -771,6 +772,7 @@ async function boot() {
   R.install("diffutils", ["diff", "cmp", "diff3", "sdiff"]);
   R.install("crabfetch", []);
   R.install("init", ["systemctl", "journalctl", "reboot", "poweroff", "halt", "shutdown"]);
+  R.install("pkg", ["mxa", "mpkg"]);
   R.installSetuid("mavexutils", ["sudo", "su", "passwd"]);
   R.startInit();
   for (let i = 0; i < 60 && typeof sys.readFile("/run/mavex-init/booted") !== "string"; i++) await sleep(50);

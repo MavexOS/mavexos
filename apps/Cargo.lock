@@ -1894,7 +1894,7 @@ version = "0.0.2"
 
 [[package]]
 name = "mavex-utils"
-version = "0.0.39"
+version = "0.0.40"
 dependencies = [
  "base64",
  "boringtun",

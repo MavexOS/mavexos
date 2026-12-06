@@ -24,6 +24,7 @@ afy .scratch/ext/xargs.wasm
 afy .scratch/ext/tar.wasm
 afy .scratch/ext/diffutils.wasm
 afy .scratch/ext/init.wasm
+afy .scratch/ext/pkg.wasm
 cp web/index.html web/styles.css web/scripts.js web/vt.js .scratch/ext/wasi.js dist/
 python3 - <<'PY'
 import base64, re
@@ -40,6 +41,7 @@ open("dist/ext-diffutils.wasm.js", "w").write(blob(".scratch/async/diffutils.was
 for n in ("awk", "kibi", "mwget", "find", "xargs", "tar"):
     open(f"dist/ext-{n}.wasm.js", "w").write(blob(f".scratch/async/{n}.wasm", f"MAVEX_EXT_{n.upper()}_B64"))
 open("dist/ext-crabfetch.wasm.js", "w").write(blob(".scratch/ext/crabfetch.wasm", "MAVEX_EXT_CRABFETCH_B64"))
+open("dist/ext-pkg.wasm.js", "w").write(blob(".scratch/async/pkg.wasm", "MAVEX_EXT_PKG_B64"))
 open("dist/ext-init.wasm.js", "w").write(blob(".scratch/async/init.wasm", "MAVEX_EXT_INIT_B64"))
 open("dist/mavexutils.wasm.js", "w").write(blob(".scratch/async/mavexutils.wasm", "MAVEX_MAVEXUTILS_B64"))
 PY

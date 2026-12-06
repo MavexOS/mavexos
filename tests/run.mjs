@@ -155,6 +155,8 @@ async function runBrush(name, type) {
   await new Promise((r) => setTimeout(r, 1500));
   await ty("mkdir -p /tmp/tt/d; echo tarok > /tmp/tt/d/f; cd /tmp; tar czf tt.tgz tt; mkdir tx; cd tx; tar xzf ../tt.tgz; cd /tmp");
   await new Promise((r) => setTimeout(r, 3500));
+  await ty("mkdir -p /tmp/pk/usr/bin && printf 'format = 1\\nname = pk\\nversion = 1.0\\narch = wasm32\\nabi = 1\\n' > /tmp/pk/.MXAINFO && echo mxa-ok > /tmp/pk/usr/bin/pkhello && mxa pack /tmp/pk -o /tmp/pk.mxa && mxa keygen /tmp/dk && mxa sign /tmp/pk.mxa --key /tmp/dk.key && mxa verify /tmp/pk.mxa && sudo mpkg trust /tmp/dk.pub && sudo mpkg install /tmp/pk.mxa && cat /usr/bin/pkhello && mpkg check && sudo mpkg remove pk && echo pk-done");
+  await new Promise((r) => setTimeout(r, 4000));
   await ty("cat <<EOF >> hd.txt");
   await ty("heredoc-ok");
   await ty("EOF");
@@ -364,9 +366,10 @@ async function runBrush(name, type) {
   if (!t.includes("\nbashrc-ok")) fails.push("bashrc");
   if (!/\nnetconf-[1-9]/.test(t)) fails.push("network conf file");
   if (!/wget-rc-[1-9]/.test(t)) fails.push("wget cors error exit");
+  if (!t.includes("signature ok, key") || !t.includes("installed pk 1.0 [signed]") || !t.includes("\nmxa-ok\n") || !t.includes("removed pk (1 files)") || !t.includes("pk-done")) fails.push("mxa pack/sign/verify + mpkg install/check/remove");
   if (!t.includes("\ntarok\n")) fails.push("tar roundtrip + find | xargs");
   if (!t.includes("< hello world") || !t.includes("> hallo world")) fails.push("diff");
-  const need = [["id", "uid=1000(user) gid=1000(user) groups=1000(user),27(sudo)"], ["shadow denied", "cat: /etc/shadow: Permission denied"], ["sudo", "uid=0(root)"], ["crabfetch localip", "Local IP (d0) > 10.1.2.3"], ["wg selftest", "boringtun OK"], ["wg show", "interface: wg0"], ["wg peer", "allowed ips: 10.9.0.0/24"], ["wg localip", "Local IP (wg0) > 10.9.0.2"], ["ip denied", "RTNETLINK answers: Operation not permitted"], ["ip addr", "d0               UNKNOWN"], ["ip route", "10.1.2.0/24 dev d0 proto kernel scope link src 10.1.2.3"], ["sudo -i", "root@mavex:~#"], ["uname", "\n0.0.39\n"], ["hostname", "\nmavex\n"], ["history", "  1  id"], ["su", "root@mavex:/home/user#"], ["pipe", "\nb\n"]];
+  const need = [["id", "uid=1000(user) gid=1000(user) groups=1000(user),27(sudo)"], ["shadow denied", "cat: /etc/shadow: Permission denied"], ["sudo", "uid=0(root)"], ["crabfetch localip", "Local IP (d0) > 10.1.2.3"], ["wg selftest", "boringtun OK"], ["wg show", "interface: wg0"], ["wg peer", "allowed ips: 10.9.0.0/24"], ["wg localip", "Local IP (wg0) > 10.9.0.2"], ["ip denied", "RTNETLINK answers: Operation not permitted"], ["ip addr", "d0               UNKNOWN"], ["ip route", "10.1.2.0/24 dev d0 proto kernel scope link src 10.1.2.3"], ["sudo -i", "root@mavex:~#"], ["uname", "\n0.0.40\n"], ["hostname", "\nmavex\n"], ["history", "  1  id"], ["su", "root@mavex:/home/user#"], ["pipe", "\nb\n"]];
   for (const [k, v] of need) if (!t.includes(v)) fails.push(k);
   await ty("seq 1 7000"); await w(3000);
   const sb = await p.evaluate(() => document.getElementById("out").textContent.split("\n").length);
