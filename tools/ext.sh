@@ -47,7 +47,7 @@ if [ -n "$MAVEX_PKG_DIR" ]; then
   (cd "$MAVEX_PKG_DIR" && cargo build --release --target wasm32-wasip1 2>&1 | tail -1)
   cp "$MAVEX_PKG_DIR/target/wasm32-wasip1/release/mavex-pkg.wasm" .scratch/ext/pkg.wasm
 else
-  build pkg MavexOS/mavex-pkg c671eb6e830d7ca7163645c911ed397b447fec48 mavex-pkg
+  build pkg MavexOS/mavex-pkg 523234d2bd687cc17f0573ead7fd587d9e58a685 mavex-pkg
 fi
 # mavex-kernel lives in its own repo; MAVEX_KERNEL_DIR overrides with a local checkout
 if [ -n "$MAVEX_KERNEL_DIR" ]; then
@@ -56,7 +56,7 @@ else
   kdir=.scratch/ext/kernel-src
   if [ ! -d "$kdir" ]; then
     git clone -q https://github.com/MavexOS/mavex-kernel "$kdir"
-    git -C "$kdir" checkout -q 7fbb4cf8f2f9a65634c99b7a3dc0251d13c76f8e
+    git -C "$kdir" checkout -q 15ebd27e3762ab3c5ac9a12293d8f4887394eec6
   fi
 fi
 (cd "$kdir" && cargo build --release --target wasm32-unknown-unknown -p mavex-kernel 2>&1 | tail -1)

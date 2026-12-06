@@ -750,6 +750,7 @@ async function boot() {
   await publishSysfs();
   // DNS inside MavexOS goes to the local resolver (mavex-resolved), which forwards over DNS-over-HTTPS.
   if (typeof sys.readFile("/etc/resolv.conf") !== "string") sys.writeFile("/etc/resolv.conf", "# MavexOS local resolver (mavex-resolved). Upstream resolvers: the doh = lines in /etc/mavex/network\nnameserver 127.0.0.1\n");
+  if (typeof sys.readFile("/etc/mxa/repos.list") !== "string") { sys.mkdir("/etc/mxa"); sys.writeFile("/etc/mxa/repos.list", "# mpkg repositories: one `name = base-url` per line, then run `mpkg update`.\n# The index is <base-url>/index.json (build one with `mxa index <dir>`).\n# main = https://example.org/mavexos/packages\n"); }
   if (typeof sys.readFile(KEYS_CONF) !== "string") { sys.mkdir("/etc/mavex"); sys.writeFile(KEYS_CONF, KEYS_DEFAULT); }
   if (typeof sys.readFile(NET_CONF) !== "string") { sys.mkdir("/etc/mavex"); sys.writeFile(NET_CONF, NET_DEFAULT); }
   for (const [dir, uid] of [["/home/user", 1000], ["/root", 0]]) {

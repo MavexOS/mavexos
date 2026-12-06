@@ -15,7 +15,7 @@ Real upstream Rust projects, patched to run here (patches in `ext/`):
 MavexOS's own code, not ports of the tools they are named after:
 
 - the kernel, VFS and JS host ([mavex-kernel](https://github.com/MavexOS/mavex-kernel)) and PID 1 ([mavex-init](https://github.com/MavexOS/mavex-init), systemd-style units and timers)
-- packages: `mxa` (build, inspect, sign `.mxa` archives) and `mpkg` (install, remove, check) from [mavex-pkg](https://github.com/MavexOS/mavex-pkg); format spec in that repo. Packages are tar+zstd with BLAKE3 hashes and optional ed25519 signatures. There is no package repository or download yet, so packages are imported as files.
+- packages: `mxa` (build, inspect, sign `.mxa` archives, make repository indexes) and `mpkg` (install by name, file or URL, remove, check, update, search, upgrade) from [mavex-pkg](https://github.com/MavexOS/mavex-pkg); format spec in that repo. Packages are tar+zstd with BLAKE3 hashes and optional ed25519 signatures. Repositories are listed in `/etc/mxa/repos.list` (none configured by default; `file://` mirrors and `https://` hosts work).
 - `sudo` / `su` (not sudo-rs), `ip` (not iproute2), `ping` (not ICMP, see below), `top` / `htop`, `ps`, `less`, `stty` and the other small tools in `apps/mavexutils`
 - the `wg` / `wg-quick` front ends, and `mavex-backup` / `mavex-restore`
 

@@ -159,6 +159,8 @@ async function runBrush(name, type) {
   await new Promise((r) => setTimeout(r, 4000));
   await ty("head -c 40 /dev/urandom | wc -c | sed s/^/rnd-/; head -c 7 /dev/random | wc -c | sed s/^/rnd2-/; head -c 16 /dev/urandom > /tmp/r1; head -c 16 /dev/urandom > /tmp/r2; cmp -s /tmp/r1 /tmp/r2 || echo urandom-differs; echo x > /dev/urandom && echo urandom-write-ok");
   await new Promise((r) => setTimeout(r, 2500));
+  await ty("mpkg --version | head -c 20; mpkg -h | grep -c 'search the cached indexes' | sed s/^/mpkg-help-/; mkdir -p /tmp/rp/s/usr/bin /tmp/rp/pub && printf 'format = 1\\nname = rpkg\\nversion = 2.0\\narch = wasm32\\nabi = 1\\n' > /tmp/rp/s/.MXAINFO && echo repo-pkg-ok > /tmp/rp/s/usr/bin/rpkg && mxa pack /tmp/rp/s -o /tmp/rp/pub/rpkg-2.0-wasm32.mxa && mxa index /tmp/rp/pub && echo 'main = file:///tmp/rp/pub' | sudo tee /etc/mxa/repos.list && sudo mpkg update && mpkg search rpk && sudo mpkg install rpkg && cat /usr/bin/rpkg && sudo mpkg remove rpkg && echo repo-done");
+  await new Promise((r) => setTimeout(r, 5000));
   await ty("cat <<EOF >> hd.txt");
   await ty("heredoc-ok");
   await ty("EOF");
@@ -378,9 +380,10 @@ async function runBrush(name, type) {
   if (!t.includes("xh-GET-http://example.test/x-") ) fails.push("xh direct GET");
   if (!t.includes("option --cert is not supported")) fails.push("curl unsupported option message");
   if (!/\nrnd-40\n/.test(t) || !/\nrnd2-7\n/.test(t) || !t.includes("urandom-differs") || !t.includes("urandom-write-ok")) fails.push("/dev/random and /dev/urandom");
+  if (!t.includes("mpkg (mavex-pkg") || !t.includes("mpkg-help-1") || !t.includes("main: 1 packages (unsigned index)") || !t.includes("rpkg 2.0 (main)") || !t.includes("installed rpkg 2.0 [unsigned] from main") || !t.includes("\nrepo-pkg-ok\n") || !t.includes("repo-done")) fails.push("mpkg --version/-h + mxa index + mpkg update/search/install-by-name from a file:// repo");
   if (!t.includes("\ntarok\n")) fails.push("tar roundtrip + find | xargs");
   if (!t.includes("< hello world") || !t.includes("> hallo world")) fails.push("diff");
-  const need = [["id", "uid=1000(user) gid=1000(user) groups=1000(user),27(sudo)"], ["shadow denied", "cat: /etc/shadow: Permission denied"], ["sudo", "uid=0(root)"], ["crabfetch localip", "Local IP (d0) > 10.1.2.3"], ["wg selftest", "boringtun OK"], ["wg show", "interface: wg0"], ["wg peer", "allowed ips: 10.9.0.0/24"], ["wg localip", "Local IP (wg0) > 10.9.0.2"], ["ip denied", "RTNETLINK answers: Operation not permitted"], ["ip addr", "d0               UNKNOWN"], ["ip route", "10.1.2.0/24 dev d0 proto kernel scope link src 10.1.2.3"], ["sudo -i", "root@mavex:~#"], ["uname", "\n0.0.42\n"], ["hostname", "\nmavex\n"], ["history", "  1  id"], ["su", "root@mavex:/home/user#"], ["pipe", "\nb\n"]];
+  const need = [["id", "uid=1000(user) gid=1000(user) groups=1000(user),27(sudo)"], ["shadow denied", "cat: /etc/shadow: Permission denied"], ["sudo", "uid=0(root)"], ["crabfetch localip", "Local IP (d0) > 10.1.2.3"], ["wg selftest", "boringtun OK"], ["wg show", "interface: wg0"], ["wg peer", "allowed ips: 10.9.0.0/24"], ["wg localip", "Local IP (wg0) > 10.9.0.2"], ["ip denied", "RTNETLINK answers: Operation not permitted"], ["ip addr", "d0               UNKNOWN"], ["ip route", "10.1.2.0/24 dev d0 proto kernel scope link src 10.1.2.3"], ["sudo -i", "root@mavex:~#"], ["uname", "\n0.0.43\n"], ["hostname", "\nmavex\n"], ["history", "  1  id"], ["su", "root@mavex:/home/user#"], ["pipe", "\nb\n"]];
   for (const [k, v] of need) if (!t.includes(v)) fails.push(k);
   await ty("seq 1 7000"); await w(3000);
   const sb = await p.evaluate(() => document.getElementById("out").textContent.split("\n").length);
