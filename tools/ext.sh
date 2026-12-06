@@ -34,6 +34,7 @@ if [ ! -d .scratch/ext/tar-crate ]; then
 fi
 build tar uutils/tar 02b9c9469069fa0c4f92acccb093a1c880532faf tarapp uutils-tar-wasi.patch tar +nightly
 build crabfetch LivacoNew/CrabFetch 187b0b2fc6bc6c8460deb8c7bfb240bd87ae3b60 crab-fetch crabfetch-wasi.patch
+build xh ducaale/xh 319d39c2561d2a8697acb3eb9800abcc33bbad98 xh xh-wasi.patch
 # mavex-init lives in its own repo; MAVEX_INIT_DIR overrides with a local checkout
 if [ -n "$MAVEX_INIT_DIR" ]; then
   (cd "$MAVEX_INIT_DIR" && cargo build --release --target wasm32-wasip1 2>&1 | tail -1)
@@ -55,7 +56,7 @@ else
   kdir=.scratch/ext/kernel-src
   if [ ! -d "$kdir" ]; then
     git clone -q https://github.com/MavexOS/mavex-kernel "$kdir"
-    git -C "$kdir" checkout -q 112144b01ffa71d30d998b4a9e3509a2a03227b0
+    git -C "$kdir" checkout -q ea3efaf1e564472f6a18fc50c89d9352bad2eef5
   fi
 fi
 (cd "$kdir" && cargo build --release --target wasm32-unknown-unknown -p mavex-kernel 2>&1 | tail -1)

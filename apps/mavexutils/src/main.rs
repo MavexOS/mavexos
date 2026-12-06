@@ -13,6 +13,7 @@ mod top;
 mod wg;
 mod dns;
 mod netutil;
+mod curl;
 
 use std::process::exit;
 
@@ -448,6 +449,16 @@ fn main() {
         "ip" => ip::main(&args),
         "ping" => netutil::ping(&args),
         "dig" => dns::dig(&args),
+        "curl" => match curl::translate(&args) {
+            Ok(x) => {
+                let cwd = std::env::var("PWD").unwrap_or_else(|_| "/".into());
+                let env: Vec<String> = std::env::vars().map(|(k, v)| format!("{k}={v}")).collect();
+                let mut argv = vec!["xh".to_string()];
+                argv.extend(x);
+                run_child("xh", &argv, &env, &cwd)
+            }
+            Err(e) => { eprintln!("curl: {e}"); if e.starts_with(curl::NOTE) { 0 } else { 2 } }
+        },
         "mavex-resolved" => dns::resolved(),
         "mavex-backup" | "mavex-restore" => netutil::backup_restore(&name),
         "wg" => wg::wg(&args),

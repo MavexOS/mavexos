@@ -9,7 +9,7 @@ Status: 0.0.x pre-release. Tested in Chromium and Firefox.
 Real upstream Rust projects, patched to run here (patches in `ext/`):
 
 - `brush` (bash-compatible shell), uutils `coreutils`, `sed`, `diffutils`, `findutils` (`find`, `xargs`), `tar`, `awk`
-- `ripgrep` (`rg`), `kibi` (installed as `nano`), `mwget` (installed as `wget`), `crabfetch`
+- `ripgrep` (`rg`), `kibi` (installed as `nano`), `mwget` (installed as `wget`), `crabfetch`, `xh` (HTTPie-style HTTP client)
 - `boringtun` (WireGuard protocol library, behind `wg` / `wg-quick`)
 
 MavexOS's own code, not ports of the tools they are named after:
@@ -20,6 +20,8 @@ MavexOS's own code, not ports of the tools they are named after:
 - the `wg` / `wg-quick` front ends, and `mavex-backup` / `mavex-restore`
 
 `wget` is real mwget, but its HTTP layer is replaced by a small shim over the browser's `fetch`: downloads are whole-body, single connection, and redirects are followed by the browser.
+
+`xh` is real [xh](https://github.com/ducaale/xh) with the same kind of shim (patch in `ext/xh-wasi.patch`; no proxies, custom certificates, interface binding or streaming, and redirects are followed by the browser, so `--follow` has no visible effect). `curl` is **not real curl**: a small translator in mavexutils that turns common curl options (`-X -H -d --data-raw --data-urlencode --json -F -u -A -e -b -r -o -O -i -I -v -f -G -m -s -S -L -k`) into `xh` arguments and runs `xh`. Anything else fails with a plain message.
 
 The old `msh` shell remains as a fallback via `#msh` in the URL.
 

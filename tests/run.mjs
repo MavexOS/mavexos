@@ -174,6 +174,10 @@ async function runBrush(name, type) {
   await p.evaluate(() => { globalThis.__realFetch = globalThis.mavexFetch; globalThis.mavexFetch = async (r) => r.url.endsWith("/nope") ? { kind: 2, note: "mock" } : { kind: 0, status: 200, headers: "content-type: text/plain\ncontent-length: 11\n", body: new TextEncoder().encode("wget-body-ok") }; });
   await ty("wget -q -O wg.txt http://example.test/f; cat wg.txt; echo; wget -q http://example.test/nope; echo wget-rc-$?");
   await new Promise((r) => setTimeout(r, 4000));
+  await p.evaluate(() => { globalThis.__mfX = globalThis.mavexFetch; globalThis.mavexFetch = async (r) => ({ kind: 0, status: 200, headers: "content-type: text/plain\n", body: new TextEncoder().encode("xh-" + r.method + "-" + r.url + "-" + new TextDecoder().decode(r.body || new Uint8Array()) + "-" + r.headers.includes("x-t: 1")) }); });
+  await ty("curl -sS -X PUT -H 'X-T: 1' -d a=b http://example.test/c; echo; curl -i http://example.test/h | head -n 1; xh --ignore-stdin --print=b --pretty=none http://example.test/x; echo; curl --cert x http://u 2>&1 | head -n 1");
+  await new Promise((r) => setTimeout(r, 9000));
+  await p.evaluate(() => { globalThis.mavexFetch = globalThis.__mfX; });
   // dig -> 127.0.0.1:53 (mavex-resolved, started by init) -> the page's DNS layer, mocked here to answer 1.2.3.4
   await p.evaluate(() => { globalThis.__mfDns = globalThis.mavexFetch; globalThis.mavexFetch = async (r) => { if (r.method !== "DNS") return { kind: 1, note: "x" }; const q = new Uint8Array(r.body), a = new Uint8Array(q.length + 16); a.set(q); a[2] |= 0x80; a[3] |= 0x80; a[7] = 1; a.set([0xc0, 0x0c, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 1, 2, 3, 4], q.length); return { kind: 0, status: 200, headers: "", body: a, note: "mock" }; }; });
   await ty("dig +short example.test; dig example.test | grep -c 'status: NOERROR' | sed s/^/dig-status-/; dig @9.9.9.9 example.test; cat /etc/resolv.conf | grep -c 127.0.0.1 | sed s/^/resolvconf-/");
@@ -367,9 +371,13 @@ async function runBrush(name, type) {
   if (!/\nnetconf-[1-9]/.test(t)) fails.push("network conf file");
   if (!/wget-rc-[1-9]/.test(t)) fails.push("wget cors error exit");
   if (!t.includes("signature ok, key") || !t.includes("installed pk 1.0 [signed]") || !t.includes("\nmxa-ok\n") || !t.includes("removed pk (1 files)") || !t.includes("pk-done")) fails.push("mxa pack/sign/verify + mpkg install/check/remove");
+  if (!t.includes("xh-PUT-http://example.test/c-a=b-true")) fails.push("curl shim -> xh -> fetch (method, header, body)");
+  if (!t.includes("HTTP/1.1 200")) fails.push("curl -i prints status line");
+  if (!t.includes("xh-GET-http://example.test/x-") ) fails.push("xh direct GET");
+  if (!t.includes("option --cert is not supported")) fails.push("curl unsupported option message");
   if (!t.includes("\ntarok\n")) fails.push("tar roundtrip + find | xargs");
   if (!t.includes("< hello world") || !t.includes("> hallo world")) fails.push("diff");
-  const need = [["id", "uid=1000(user) gid=1000(user) groups=1000(user),27(sudo)"], ["shadow denied", "cat: /etc/shadow: Permission denied"], ["sudo", "uid=0(root)"], ["crabfetch localip", "Local IP (d0) > 10.1.2.3"], ["wg selftest", "boringtun OK"], ["wg show", "interface: wg0"], ["wg peer", "allowed ips: 10.9.0.0/24"], ["wg localip", "Local IP (wg0) > 10.9.0.2"], ["ip denied", "RTNETLINK answers: Operation not permitted"], ["ip addr", "d0               UNKNOWN"], ["ip route", "10.1.2.0/24 dev d0 proto kernel scope link src 10.1.2.3"], ["sudo -i", "root@mavex:~#"], ["uname", "\n0.0.40\n"], ["hostname", "\nmavex\n"], ["history", "  1  id"], ["su", "root@mavex:/home/user#"], ["pipe", "\nb\n"]];
+  const need = [["id", "uid=1000(user) gid=1000(user) groups=1000(user),27(sudo)"], ["shadow denied", "cat: /etc/shadow: Permission denied"], ["sudo", "uid=0(root)"], ["crabfetch localip", "Local IP (d0) > 10.1.2.3"], ["wg selftest", "boringtun OK"], ["wg show", "interface: wg0"], ["wg peer", "allowed ips: 10.9.0.0/24"], ["wg localip", "Local IP (wg0) > 10.9.0.2"], ["ip denied", "RTNETLINK answers: Operation not permitted"], ["ip addr", "d0               UNKNOWN"], ["ip route", "10.1.2.0/24 dev d0 proto kernel scope link src 10.1.2.3"], ["sudo -i", "root@mavex:~#"], ["uname", "\n0.0.41\n"], ["hostname", "\nmavex\n"], ["history", "  1  id"], ["su", "root@mavex:/home/user#"], ["pipe", "\nb\n"]];
   for (const [k, v] of need) if (!t.includes(v)) fails.push(k);
   await ty("seq 1 7000"); await w(3000);
   const sb = await p.evaluate(() => document.getElementById("out").textContent.split("\n").length);

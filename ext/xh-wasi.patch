@@ -1,0 +1,600 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index a93faba..1128c58 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -15,6 +15,7 @@ categories = ["command-line-utilities"]
+ exclude = ["assets/xhs", "assets/xhs.1.gz"]
+ 
+ [dependencies]
++reqwest = { path = "reqwest-shim", features = ["json","form","multipart","blocking","cookies"] }
+ anyhow = "1.0.38"
+ brotli = { version = "8", default-features = false, features = ["std"] }
+ chardetng = "0.1.15"
+@@ -28,7 +29,6 @@ encoding_rs = "0.8.28"
+ encoding_rs_io = "0.1.7"
+ flate2 = "1.0.22"
+ # Add "tracing" feature to hyper once it stabilizes
+-hyper = { version = "1.2", default-features = false }
+ indicatif = "0.18"
+ jsonxf = "1.1.0"
+ memchr = "2.4.1"
+@@ -38,7 +38,6 @@ mime_guess = "2.0"
+ os_display = "0.1.3"
+ pem = "3.0"
+ regex-lite = "0.1.5"
+-reqwest_cookie_store = "0.10.0"
+ roff = "0.2.1"
+ rpassword = "7.2.0"
+ serde = { version = "1.0", features = ["derive"] }
+@@ -59,55 +58,42 @@ form_urlencoded = "1.0.1"
+ httpsig-hyper = { version = "0.0.24", optional = true, default-features = false, features = ["blocking", "rsa-signature"] }
+ sha2 = { version = "0.10", optional = true, default-features = false }
+ 
+-# Enable logging in transitive dependencies.
+-# The rustls version number should be kept in sync with hyper/reqwest.
+-rustls = { version = "0.23.25", optional = true, default-features = false, features = ["logging"] }
+ tracing = { version = "0.1.41", default-features = false, features = ["log"] }
+ percent-encoding = "2.3.1"
+ sanitize-filename = "0.6.0"
+ quick-xml = "0.38"
+ 
+-[dependencies.reqwest]
+-version = "0.13.2"
+-default-features = false
+-features = ["json", "form", "multipart", "blocking", "socks", "cookies", "http2", "system-proxy"]
+-
+ [dependencies.syntect]
+ version = "5.1"
+ default-features = false
+-features = ["parsing", "dump-load", "regex-onig"]
+-
+-[target.'cfg(not(any(target_os = "android", target_os = "fuchsia", target_os = "illumos", target_os = "ios", target_os = "linux", target_os = "macos", target_os = "solaris", target_os = "tvos", target_os = "visionos", target_os = "watchos")))'.dependencies]
+-network-interface = { version = "1.0.0", optional = true }
++features = ["parsing", "dump-load", "regex-fancy"]
+ 
+ [build-dependencies.syntect]
+ version = "5.1"
+ default-features = false
+-features = ["dump-create", "plist-load", "regex-onig", "yaml-load"]
++features = ["dump-create", "plist-load", "regex-fancy", "yaml-load"]
+ 
+ [dev-dependencies]
+ assert_cmd = "2.0.8"
+ indoc = "2.0"
+ rand = "0.8.3"
+ predicates = "3.0"
+-hyper = { version = "1.2", features = ["server"] }
+ tokio = { version = "1", features = ["rt", "sync", "time"] }
+ tempfile = "3.2.0"
+ hyper-util = { version = "0.1.3", features = ["server"] }
+ http-body-util = "0.1.1"
+ 
+ [features]
+-default = ["online-tests", "rustls", "network-interface"]
+-native-tls = ["reqwest/native-tls"]
+-rustls = ["reqwest/rustls", "dep:rustls"]
+-http3 = ["reqwest/http3"]
++default = []
++native-tls = []
++rustls = []
++http3 = []
+ http-message-signatures = ["dep:httpsig-hyper", "dep:sha2"]
+ 
+ # To be used by platforms that don't support binding to interface via SO_BINDTODEVICE
+ # Ideally, this would be auto-disabled on platforms that don't need it
+ # However: https://github.com/rust-lang/cargo/issues/1197
+ # Also, see https://github.com/ducaale/xh/issues/330
+-network-interface = ["dep:network-interface"]
+ 
+ online-tests = []
+ ipv6-tests = []
+diff --git a/reqwest-shim/Cargo.toml b/reqwest-shim/Cargo.toml
+new file mode 100644
+index 0000000..ece0120
+--- /dev/null
++++ b/reqwest-shim/Cargo.toml
+@@ -0,0 +1,28 @@
++[package]
++name = "reqwest"
++version = "0.13.2"
++edition = "2021"
++
++[features]
++default = []
++json = []
++form = []
++multipart = []
++blocking = []
++socks = []
++cookies = []
++http2 = []
++http3 = []
++system-proxy = []
++rustls = []
++native-tls = []
++
++[dependencies]
++http = "1"
++bytes = "1"
++url = "2"
++serde = "1"
++serde_json = "1"
++serde_urlencoded = "0.7"
++mime = "0.3"
++mime_guess = "2"
+diff --git a/reqwest-shim/src/lib.rs b/reqwest-shim/src/lib.rs
+new file mode 100644
+index 0000000..c678313
+--- /dev/null
++++ b/reqwest-shim/src/lib.rs
+@@ -0,0 +1,358 @@
++#![allow(unsafe_code, dead_code, unused_variables)]
++//! reqwest-compatible subset for MavexOS: requests go through the browser's fetch via `mavex.fetch_*`.
++//! Browser limits apply: redirects are followed by the browser (policy is ignored), no TLS/proxy/interface control.
++use std::fmt;
++
++pub use http::{Method, StatusCode, Version};
++pub use url::Url;
++
++pub mod header {
++    pub use http::header::*;
++}
++
++pub mod redirect {
++    pub struct Policy;
++    impl Policy {
++        pub fn none() -> Policy { Policy }
++        pub fn limited(_n: usize) -> Policy { Policy }
++    }
++}
++
++pub mod tls {
++    #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
++    pub struct Version(u8);
++    impl Version {
++        pub const TLS_1_0: Version = Version(0);
++        pub const TLS_1_1: Version = Version(1);
++        pub const TLS_1_2: Version = Version(2);
++        pub const TLS_1_3: Version = Version(3);
++    }
++}
++
++pub mod cookie {
++    use http::HeaderValue;
++    use url::Url;
++    pub trait CookieStore: Send + Sync {
++        fn set_cookies(&self, cookie_headers: &mut dyn Iterator<Item = &HeaderValue>, url: &Url);
++        fn cookies(&self, url: &Url) -> Option<HeaderValue>;
++    }
++}
++
++pub struct Error(String);
++impl Error {
++    pub fn new(m: impl Into<String>) -> Error { Error(m.into()) }
++    pub fn is_timeout(&self) -> bool { false }
++    pub fn is_connect(&self) -> bool { true }
++    pub fn is_builder(&self) -> bool { false }
++    pub fn is_redirect(&self) -> bool { false }
++    pub fn is_decode(&self) -> bool { false }
++    pub fn url(&self) -> Option<&Url> { None }
++}
++impl fmt::Debug for Error {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str(&self.0) }
++}
++impl fmt::Display for Error {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str(&self.0) }
++}
++impl std::error::Error for Error {}
++pub type Result<T> = std::result::Result<T, Error>;
++
++pub struct Certificate;
++impl Certificate {
++    pub fn from_pem(_b: &[u8]) -> Result<Certificate> { Err(Error::new("custom certificates are not supported in the browser")) }
++}
++pub struct Identity;
++impl Identity {
++    pub fn from_pem(_b: &[u8]) -> Result<Identity> { Err(Error::new("client certificates are not supported in the browser")) }
++}
++pub struct Proxy;
++impl Proxy {
++    pub fn http(_u: impl AsRef<str>) -> Result<Proxy> { Err(Error::new("proxies are not supported in the browser")) }
++    pub fn https(_u: impl AsRef<str>) -> Result<Proxy> { Err(Error::new("proxies are not supported in the browser")) }
++    pub fn all(_u: impl AsRef<str>) -> Result<Proxy> { Err(Error::new("proxies are not supported in the browser")) }
++}
++
++/// Bytes only: request bodies are buffered.
++#[derive(Debug, Clone, Default)]
++pub struct Body(Vec<u8>);
++impl Body {
++    pub fn as_bytes(&self) -> Option<&[u8]> { Some(&self.0) }
++    pub fn buffer(&mut self) -> Result<&[u8]> { Ok(&self.0) }
++}
++impl From<Vec<u8>> for Body { fn from(v: Vec<u8>) -> Body { Body(v) } }
++impl From<&'static [u8]> for Body { fn from(v: &'static [u8]) -> Body { Body(v.to_vec()) } }
++impl From<String> for Body { fn from(v: String) -> Body { Body(v.into_bytes()) } }
++impl From<&'static str> for Body { fn from(v: &'static str) -> Body { Body(v.as_bytes().to_vec()) } }
++impl From<std::fs::File> for Body {
++    fn from(mut f: std::fs::File) -> Body {
++        use std::io::Read;
++        let mut v = Vec::new();
++        let _ = f.read_to_end(&mut v);
++        Body(v)
++    }
++}
++
++pub trait IntoUrl {
++    fn into_url(self) -> Result<Url>;
++}
++impl IntoUrl for Url { fn into_url(self) -> Result<Url> { Ok(self) } }
++impl IntoUrl for &str { fn into_url(self) -> Result<Url> { Url::parse(self).map_err(|e| Error::new(e.to_string())) } }
++impl IntoUrl for String { fn into_url(self) -> Result<Url> { self.as_str().into_url() } }
++impl IntoUrl for &String { fn into_url(self) -> Result<Url> { self.as_str().into_url() } }
++
++pub mod blocking {
++    pub use super::Body;
++    use super::*;
++    use http::{Extensions, HeaderMap, HeaderName, HeaderValue};
++    use std::io::{self, Read};
++    use std::net::IpAddr;
++    use std::sync::Arc;
++    use std::time::Duration;
++
++    #[link(wasm_import_module = "mavex")]
++    unsafe extern "C" {
++        fn fetch_open(mp: *const u8, mn: usize, up: *const u8, un: usize, hp: *const u8, hn: usize, bp: *const u8, bn: usize) -> i32;
++        fn fetch_wait(id: i32) -> i32;
++        fn fetch_info(id: i32, out: *mut u32) -> i32;
++        fn fetch_read(id: i32, which: i32, off: usize, ptr: *mut u8, len: usize) -> i32;
++        fn fetch_close(id: i32) -> i32;
++    }
++
++    pub mod multipart {
++        use super::*;
++        pub struct Part { pub(crate) data: Vec<u8>, pub(crate) file_name: Option<String>, pub(crate) mime: Option<String> }
++        impl Part {
++            pub fn bytes(b: impl Into<std::borrow::Cow<'static, [u8]>>) -> Part { Part { data: b.into().into_owned(), file_name: None, mime: None } }
++            pub fn text(t: impl Into<std::borrow::Cow<'static, str>>) -> Part { Part { data: t.into().into_owned().into_bytes(), file_name: None, mime: None } }
++            pub fn reader(mut r: impl Read + Send + 'static) -> Part {
++                let mut v = Vec::new();
++                let _ = r.read_to_end(&mut v);
++                Part { data: v, file_name: None, mime: None }
++            }
++            pub fn reader_with_length(r: impl Read + Send + 'static, _len: u64) -> Part { Part::reader(r) }
++            pub fn file_name(mut self, n: impl Into<std::borrow::Cow<'static, str>>) -> Part { self.file_name = Some(n.into().into_owned()); self }
++            pub fn mime_str(mut self, m: &str) -> Result<Part> { self.mime = Some(m.to_string()); Ok(self) }
++        }
++        #[derive(Default)]
++        pub struct Form { boundary: String, parts: Vec<(String, Part)> }
++        impl Form {
++            pub fn new() -> Form { Form { boundary: "mavexBoundary7d3f9a21c4b86e05".into(), parts: Vec::new() } }
++            pub fn text(self, name: impl Into<std::borrow::Cow<'static, str>>, value: impl Into<std::borrow::Cow<'static, str>>) -> Form { self.part(name, Part::text(value)) }
++            pub fn part(mut self, name: impl Into<std::borrow::Cow<'static, str>>, part: Part) -> Form { self.parts.push((name.into().into_owned(), part)); self }
++            pub fn boundary(&self) -> &str { if self.boundary.is_empty() { "mavexBoundary7d3f9a21c4b86e05" } else { &self.boundary } }
++            pub(crate) fn encode(&self) -> Vec<u8> {
++                let mut out = Vec::new();
++                for (n, p) in &self.parts {
++                    out.extend(format!("--{}\r\nContent-Disposition: form-data; name=\"{}\"", self.boundary(), n).bytes());
++                    if let Some(f) = &p.file_name { out.extend(format!("; filename=\"{}\"", f).bytes()); }
++                    if let Some(m) = &p.mime { out.extend(format!("\r\nContent-Type: {}", m).bytes()); }
++                    out.extend(b"\r\n\r\n");
++                    out.extend(&p.data);
++                    out.extend(b"\r\n");
++                }
++                out.extend(format!("--{}--\r\n", self.boundary()).bytes());
++                out
++            }
++        }
++    }
++
++    #[derive(Clone)]
++    pub struct ClientBuilder { timeout: Option<Duration>, cookies: Option<Arc<dyn cookie::CookieStore>> }
++    #[derive(Clone)]
++    pub struct Client { cookies: Option<Arc<dyn cookie::CookieStore>> }
++
++    impl fmt::Debug for ClientBuilder { fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str("ClientBuilder (MavexOS fetch shim)") } }
++    impl fmt::Debug for Client { fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str("Client (MavexOS fetch shim)") } }
++    impl Client {
++        pub fn builder() -> ClientBuilder { ClientBuilder { timeout: None, cookies: None } }
++        pub fn new() -> Client { Client { cookies: None } }
++        pub fn request(&self, m: Method, url: impl IntoUrl) -> RequestBuilder {
++            match url.into_url() {
++                Ok(u) => RequestBuilder { client: self.clone(), req: Ok(Request::new(m, u)) },
++                Err(e) => RequestBuilder { client: self.clone(), req: Err(e) },
++            }
++        }
++        pub fn get(&self, url: impl IntoUrl) -> RequestBuilder { self.request(Method::GET, url) }
++        pub fn head(&self, url: impl IntoUrl) -> RequestBuilder { self.request(Method::HEAD, url) }
++        pub fn post(&self, url: impl IntoUrl) -> RequestBuilder { self.request(Method::POST, url) }
++        pub fn execute(&self, mut req: Request) -> Result<Response> {
++            if let Some(jar) = &self.cookies {
++                if !req.headers.contains_key(http::header::COOKIE) {
++                    if let Some(c) = jar.cookies(&req.url) { req.headers.insert(http::header::COOKIE, c); }
++                }
++            }
++            let hs: String = req.headers.iter().filter_map(|(k, v)| v.to_str().ok().map(|v| format!("{}: {}\n", k.as_str(), v))).collect();
++            let body = req.body.as_ref().map(|b| b.0.as_slice()).unwrap_or(&[]);
++            let (m, u) = (req.method.as_str(), req.url.as_str());
++            let id = unsafe { fetch_open(m.as_ptr(), m.len(), u.as_ptr(), u.len(), hs.as_ptr(), hs.len(), body.as_ptr(), body.len()) };
++            unsafe { fetch_wait(id) };
++            let mut info = [0u32; 5];
++            unsafe { fetch_info(id, info.as_mut_ptr()) };
++            let read = |which: i32, n: u32| -> Vec<u8> {
++                let mut buf = vec![0u8; n as usize];
++                let mut off = 0;
++                while off < buf.len() {
++                    let got = unsafe { fetch_read(id, which, off, buf.as_mut_ptr().add(off), buf.len() - off) };
++                    if got <= 0 { break; }
++                    off += got as usize;
++                }
++                buf.truncate(off);
++                buf
++            };
++            let kind = info[1];
++            if kind != 0 {
++                let note = String::from_utf8_lossy(&read(2, info[4])).into_owned();
++                unsafe { fetch_close(id) };
++                return Err(Error::new(match kind { 2 => note, _ => format!("could not reach {}: {note}", req.url) }));
++            }
++            let body = read(0, info[2]);
++            let htxt = String::from_utf8_lossy(&read(1, info[3])).into_owned();
++            unsafe { fetch_close(id) };
++            let mut headers = HeaderMap::new();
++            for line in htxt.lines() {
++                if let Some((k, v)) = line.split_once(": ") {
++                    if let (Ok(k), Ok(v)) = (HeaderName::from_bytes(k.as_bytes()), HeaderValue::from_str(v)) { headers.append(k, v); }
++                }
++            }
++            if let Some(jar) = &self.cookies {
++                let mut it = headers.get_all(http::header::SET_COOKIE).iter();
++                jar.set_cookies(&mut it, &req.url);
++            }
++            Ok(Response { status: StatusCode::from_u16(info[0] as u16).unwrap_or(StatusCode::OK), headers, url: req.url, version: Version::HTTP_11, ext: Extensions::new(), len: body.len() as u64, body: io::Cursor::new(body) })
++        }
++    }
++
++    impl ClientBuilder {
++        pub fn timeout(mut self, t: impl Into<Option<Duration>>) -> Self { self.timeout = t.into(); self }
++        pub fn cookie_provider<C: cookie::CookieStore + 'static>(mut self, c: Arc<C>) -> Self { self.cookies = Some(c); self }
++        pub fn build(self) -> Result<Client> { Ok(Client { cookies: self.cookies }) }
++        pub fn redirect(self, _p: redirect::Policy) -> Self { self }
++        pub fn http1_title_case_headers(self) -> Self { self }
++        pub fn http2_adaptive_window(self, _b: bool) -> Self { self }
++        pub fn no_gzip(self) -> Self { self }
++        pub fn no_deflate(self) -> Self { self }
++        pub fn no_brotli(self) -> Self { self }
++        pub fn no_zstd(self) -> Self { self }
++        pub fn use_rustls_tls(self) -> Self { self }
++        pub fn use_native_tls(self) -> Self { self }
++        pub fn min_tls_version(self, _v: tls::Version) -> Self { self }
++        pub fn max_tls_version(self, _v: tls::Version) -> Self { self }
++        pub fn local_address(self, _a: impl Into<Option<IpAddr>>) -> Self { self }
++        pub fn danger_accept_invalid_certs(self, _b: bool) -> Self { self }
++        pub fn tls_danger_accept_invalid_certs(self, _b: bool) -> Self { self }
++        pub fn tls_certs_only(self, _c: impl IntoIterator<Item = Certificate>) -> Self { self }
++        pub fn tls_certs_merge(self, _c: impl IntoIterator<Item = Certificate>) -> Self { self }
++        pub fn add_root_certificate(self, _c: Certificate) -> Self { self }
++        pub fn identity(self, _i: Identity) -> Self { self }
++        pub fn proxy(self, _p: Proxy) -> Self { self }
++        pub fn no_proxy(self) -> Self { self }
++        pub fn resolve(self, _h: &str, _a: std::net::SocketAddr) -> Self { self }
++        pub fn http1_only(self) -> Self { self }
++        pub fn http2_prior_knowledge(self) -> Self { self }
++        pub fn http3_prior_knowledge(self) -> Self { self }
++        pub fn connection_verbose(self, _b: bool) -> Self { self }
++        pub fn interface(self, _i: &str) -> Self { self }
++    }
++
++    #[derive(Debug)]
++    pub struct Request { method: Method, url: Url, headers: HeaderMap, body: Option<Body>, version: Version }
++    impl Request {
++        pub fn new(method: Method, url: Url) -> Request { Request { method, url, headers: HeaderMap::new(), body: None, version: Version::HTTP_11 } }
++        pub fn method(&self) -> &Method { &self.method }
++        pub fn method_mut(&mut self) -> &mut Method { &mut self.method }
++        pub fn url(&self) -> &Url { &self.url }
++        pub fn url_mut(&mut self) -> &mut Url { &mut self.url }
++        pub fn headers(&self) -> &HeaderMap { &self.headers }
++        pub fn headers_mut(&mut self) -> &mut HeaderMap { &mut self.headers }
++        pub fn body(&self) -> Option<&Body> { self.body.as_ref() }
++        pub fn body_mut(&mut self) -> &mut Option<Body> { &mut self.body }
++        pub fn version(&self) -> Version { self.version }
++        pub fn version_mut(&mut self) -> &mut Version { &mut self.version }
++        pub fn timeout(&self) -> Option<&Duration> { None }
++        pub fn try_clone(&self) -> Option<Request> {
++            Some(Request { method: self.method.clone(), url: self.url.clone(), headers: self.headers.clone(), body: self.body.clone(), version: self.version })
++        }
++    }
++
++    pub struct RequestBuilder { client: Client, req: Result<Request> }
++    impl RequestBuilder {
++        pub fn header<K, V>(mut self, k: K, v: V) -> Self where HeaderName: TryFrom<K>, <HeaderName as TryFrom<K>>::Error: Into<http::Error>, HeaderValue: TryFrom<V>, <HeaderValue as TryFrom<V>>::Error: Into<http::Error> {
++            if let Ok(r) = &mut self.req {
++                match (HeaderName::try_from(k), HeaderValue::try_from(v)) {
++                    (Ok(k), Ok(v)) => { r.headers.append(k, v); }
++                    _ => self.req = Err(Error::new("invalid header")),
++                }
++            }
++            self
++        }
++        pub fn headers(mut self, h: HeaderMap) -> Self {
++            if let Ok(r) = &mut self.req { for (k, v) in h.iter() { r.headers.append(k.clone(), v.clone()); } }
++            self
++        }
++        pub fn version(mut self, v: Version) -> Self { if let Ok(r) = &mut self.req { r.version = v; } self }
++        pub fn body(mut self, b: impl Into<Body>) -> Self { if let Ok(r) = &mut self.req { r.body = Some(b.into()); } self }
++        pub fn timeout(self, _t: Duration) -> Self { self }
++        pub fn basic_auth(self, user: impl fmt::Display, pass: Option<impl fmt::Display>) -> Self {
++            let raw = format!("{}:{}", user, pass.map(|p| p.to_string()).unwrap_or_default());
++            self.header(http::header::AUTHORIZATION, format!("Basic {}", b64(raw.as_bytes())))
++        }
++        pub fn bearer_auth(self, t: impl fmt::Display) -> Self { self.header(http::header::AUTHORIZATION, format!("Bearer {t}")) }
++        pub fn form<T: serde::Serialize + ?Sized>(mut self, f: &T) -> Self {
++            match serde_urlencoded::to_string(f) {
++                Ok(s) => {
++                    if let Ok(r) = &mut self.req { r.body = Some(Body(s.into_bytes())); }
++                    self.header(http::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
++                }
++                Err(e) => { self.req = Err(Error::new(e.to_string())); self }
++            }
++        }
++        pub fn json<T: serde::Serialize + ?Sized>(mut self, j: &T) -> Self {
++            match serde_json::to_vec(j) {
++                Ok(v) => {
++                    if let Ok(r) = &mut self.req { r.body = Some(Body(v)); }
++                    self.header(http::header::CONTENT_TYPE, "application/json")
++                }
++                Err(e) => { self.req = Err(Error::new(e.to_string())); self }
++            }
++        }
++        pub fn multipart(mut self, f: multipart::Form) -> Self {
++            if let Ok(r) = &mut self.req { r.body = Some(Body(f.encode())); }
++            let ct = format!("multipart/form-data; boundary={}", f.boundary());
++            self.header(http::header::CONTENT_TYPE, ct)
++        }
++        pub fn build(self) -> Result<Request> { self.req }
++        pub fn send(self) -> Result<Response> { let c = self.client.clone(); c.execute(self.req?) }
++    }
++
++    pub struct Response { status: StatusCode, headers: HeaderMap, url: Url, version: Version, ext: Extensions, len: u64, body: io::Cursor<Vec<u8>> }
++    impl Response {
++        pub fn status(&self) -> StatusCode { self.status }
++        pub fn headers(&self) -> &HeaderMap { &self.headers }
++        pub fn headers_mut(&mut self) -> &mut HeaderMap { &mut self.headers }
++        pub fn url(&self) -> &Url { &self.url }
++        pub fn version(&self) -> Version { self.version }
++        pub fn extensions(&self) -> &Extensions { &self.ext }
++        pub fn extensions_mut(&mut self) -> &mut Extensions { &mut self.ext }
++        pub fn content_length(&self) -> Option<u64> { Some(self.len) }
++        pub fn remote_addr(&self) -> Option<std::net::SocketAddr> { None }
++        pub fn bytes(mut self) -> Result<bytes::Bytes> { let mut v = Vec::new(); self.body.read_to_end(&mut v).map_err(|e| Error::new(e.to_string()))?; Ok(v.into()) }
++        pub fn text(self) -> Result<String> { Ok(String::from_utf8_lossy(&self.bytes()?).into_owned()) }
++        pub fn error_for_status(self) -> Result<Response> { if self.status.is_client_error() || self.status.is_server_error() { Err(Error::new(format!("HTTP status {}", self.status))) } else { Ok(self) } }
++    }
++    impl Read for Response {
++        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> { self.body.read(buf) }
++    }
++}
++
++fn b64(data: &[u8]) -> String {
++    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
++    let mut o = String::new();
++    for c in data.chunks(3) {
++        let n = ((c[0] as u32) << 16) | ((*c.get(1).unwrap_or(&0) as u32) << 8) | *c.get(2).unwrap_or(&0) as u32;
++        o.push(T[(n >> 18) as usize & 63] as char);
++        o.push(T[(n >> 12) as usize & 63] as char);
++        o.push(if c.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
++        o.push(if c.len() > 2 { T[n as usize & 63] as char } else { '=' });
++    }
++    o
++}
+diff --git a/src/cli.rs b/src/cli.rs
+index 4396e54..f2f344b 100644
+--- a/src/cli.rs
++++ b/src/cli.rs
+@@ -595,10 +595,6 @@ impl Cli {
+             )
+         })?;
+ 
+-        if cfg!(not(feature = "rustls")) {
+-            cli.native_tls = true;
+-        }
+-
+         Ok(cli)
+     }
+ 
+diff --git a/src/cookie_jar.rs b/src/cookie_jar.rs
+new file mode 100644
+index 0000000..831cc1a
+--- /dev/null
++++ b/src/cookie_jar.rs
+@@ -0,0 +1,27 @@
++//! Cookie jar shared between the HTTP client and the printer (replaces the reqwest_cookie_store crate).
++use cookie_store::{CookieStore, RawCookie};
++use reqwest::header::HeaderValue;
++use std::sync::{Mutex, MutexGuard, PoisonError};
++
++#[derive(Default)]
++pub struct CookieStoreMutex(Mutex<CookieStore>);
++
++impl CookieStoreMutex {
++    pub fn lock(&self) -> Result<MutexGuard<'_, CookieStore>, PoisonError<MutexGuard<'_, CookieStore>>> {
++        self.0.lock()
++    }
++}
++
++impl reqwest::cookie::CookieStore for CookieStoreMutex {
++    fn set_cookies(&self, cookie_headers: &mut dyn Iterator<Item = &HeaderValue>, url: &url::Url) {
++        let mut store = self.0.lock().unwrap();
++        let cookies = cookie_headers.filter_map(|v| std::str::from_utf8(v.as_bytes()).ok().and_then(|s| RawCookie::parse(s).ok()).map(|c| c.into_owned()));
++        store.store_response_cookies(cookies, url);
++    }
++
++    fn cookies(&self, url: &url::Url) -> Option<HeaderValue> {
++        let store = self.0.lock().unwrap();
++        let s = store.get_request_values(url).map(|(n, v)| format!("{n}={v}")).collect::<Vec<_>>().join("; ");
++        if s.is_empty() { None } else { HeaderValue::from_str(&s).ok() }
++    }
++}
+diff --git a/src/main.rs b/src/main.rs
+index 016a993..4c23257 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -3,6 +3,7 @@ mod auth;
+ mod buffer;
+ mod cli;
+ mod content_disposition;
++mod cookie_jar;
+ mod decoder;
+ mod download;
+ mod error_reporting;
+@@ -33,11 +34,10 @@ use std::sync::Arc;
+ use anyhow::{Context, Result, anyhow};
+ use cookie_store::{CookieStore, RawCookie};
+ use flate2::write::ZlibEncoder;
+-use hyper::header::CONTENT_ENCODING;
+ use redirect::RedirectFollower;
+ use reqwest::blocking::{Body as ReqwestBody, Client};
+ use reqwest::header::{
+-    ACCEPT, ACCEPT_ENCODING, CONNECTION, CONTENT_TYPE, COOKIE, HeaderValue, RANGE, USER_AGENT,
++    ACCEPT, ACCEPT_ENCODING, CONNECTION, CONTENT_ENCODING, CONTENT_TYPE, COOKIE, HeaderValue, RANGE, USER_AGENT,
+ };
+ use reqwest::tls;
+ use url::Host;
+@@ -54,7 +54,7 @@ use crate::session::Session;
+ use crate::utils::{test_mode, test_pretend_term, url_with_query};
+ 
+ #[cfg(not(any(feature = "native-tls", feature = "rustls")))]
+-compile_error!("Either native-tls or rustls feature must be enabled!");
++
+ 
+ fn get_user_agent() -> &'static str {
+     if test_mode() {
+@@ -305,7 +305,7 @@ fn run(args: Cli) -> Result<ExitCode> {
+         None => client,
+     };
+ 
+-    let cookie_jar = Arc::new(reqwest_cookie_store::CookieStoreMutex::default());
++    let cookie_jar = Arc::new(cookie_jar::CookieStoreMutex::default());
+     client = client.cookie_provider(cookie_jar.clone());
+ 
+     client = match (args.ipv4, args.ipv6) {
+diff --git a/src/utils.rs b/src/utils.rs
+index 05dd84a..7f910c5 100644
+--- a/src/utils.rs
++++ b/src/utils.rs
+@@ -228,15 +228,7 @@ impl<'a> BadHeaderValue<'a> {
+ }
+ 
+ pub(crate) fn reason_phrase(response: &Response) -> Cow<'_, str> {
+-    if let Some(reason) = response.extensions().get::<hyper::ext::ReasonPhrase>() {
+-        // The server sent a non-standard reason phrase.
+-        // Seems like some browsers interpret this as latin1 and others as UTF-8?
+-        // Rare case and clients aren't supposed to pay attention to the reason
+-        // phrase so let's just do UTF-8 for convenience.
+-        // We could send the bytes straight to stdout/stderr in case they're some
+-        // other encoding but that's probably not worth the effort.
+-        String::from_utf8_lossy(reason.as_bytes())
+-    } else if let Some(reason) = response.status().canonical_reason() {
++    if let Some(reason) = response.status().canonical_reason() {
+         // On HTTP/2+ no reason phrase is sent so we're just explaining the code
+         // to the user.
+         // On HTTP/1.1 and below this matches the reason the server actually sent

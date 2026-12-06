@@ -23,6 +23,7 @@ afy .scratch/ext/find.wasm
 afy .scratch/ext/xargs.wasm
 afy .scratch/ext/tar.wasm
 afy .scratch/ext/diffutils.wasm
+afy .scratch/ext/xh.wasm
 afy .scratch/ext/init.wasm
 afy .scratch/ext/pkg.wasm
 cp web/index.html web/styles.css web/scripts.js web/vt.js .scratch/ext/wasi.js dist/
@@ -38,7 +39,7 @@ open("dist/brush.wasm.js", "w").write(blob(".scratch/async/brush.wasm", "MAVEX_B
 open("dist/ext-rg.wasm.js", "w").write(blob(".scratch/async/rg.wasm", "MAVEX_EXT_RG_B64"))
 open("dist/ext-sed.wasm.js", "w").write(blob(".scratch/async/sed.wasm", "MAVEX_EXT_SED_B64"))
 open("dist/ext-diffutils.wasm.js", "w").write(blob(".scratch/async/diffutils.wasm", "MAVEX_EXT_DIFFUTILS_B64"))
-for n in ("awk", "kibi", "mwget", "find", "xargs", "tar"):
+for n in ("awk", "kibi", "mwget", "find", "xargs", "tar", "xh"):
     open(f"dist/ext-{n}.wasm.js", "w").write(blob(f".scratch/async/{n}.wasm", f"MAVEX_EXT_{n.upper()}_B64"))
 open("dist/ext-crabfetch.wasm.js", "w").write(blob(".scratch/ext/crabfetch.wasm", "MAVEX_EXT_CRABFETCH_B64"))
 open("dist/ext-pkg.wasm.js", "w").write(blob(".scratch/async/pkg.wasm", "MAVEX_EXT_PKG_B64"))

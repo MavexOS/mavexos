@@ -736,7 +736,7 @@ async function boot() {
   const rgMod = R.registerModule("rg", window.MAVEX_EXT_RG_B64);
   const sedMod = R.registerModule("sed", window.MAVEX_EXT_SED_B64);
   const dfMod = R.registerModule("diffutils", window.MAVEX_EXT_DIFFUTILS_B64);
-  const exMods = ["awk", "kibi", "mwget", "find", "xargs", "tar"].map((n) => R.registerModule(n, window["MAVEX_EXT_" + n.toUpperCase() + "_B64"]));
+  const exMods = ["awk", "kibi", "mwget", "find", "xargs", "tar", "xh"].map((n) => R.registerModule(n, window["MAVEX_EXT_" + n.toUpperCase() + "_B64"]));
   const cfMod = R.registerModule("crabfetch", window.MAVEX_EXT_CRABFETCH_B64);
   const initMod = R.registerModule("init", window.MAVEX_EXT_INIT_B64);
   const pkgMod = R.registerModule("pkg", window.MAVEX_EXT_PKG_B64);
@@ -760,13 +760,14 @@ async function boot() {
   }
   R.install("coreutils", window.MAVEX_COREUTILS_UTILS);
   R.install("brush", ["sh", "bash"]);
-  R.install("mavexutils", ["id", "whoami", "groups", "chmod", "chown", "chgrp", "stat", "ip", "uname", "hostname", "clear", "uptime", "free", "nproc", "which", "top", "htop", "wg", "wg-quick", "stty", "tty", "ps", "pgrep", "pkill", "nohup", "realpath", "readlink", "less", "more", "man", "edit", "ping", "dig", "mavex-resolved", "mavex-backup", "mavex-restore"]);
+  R.install("mavexutils", ["id", "whoami", "groups", "chmod", "chown", "chgrp", "stat", "ip", "uname", "hostname", "clear", "uptime", "free", "nproc", "which", "top", "htop", "wg", "wg-quick", "stty", "tty", "ps", "pgrep", "pkill", "nohup", "realpath", "readlink", "less", "more", "man", "edit", "ping", "dig", "mavex-resolved", "mavex-backup", "mavex-restore", "curl"]);
   R.install("rg", []);
   R.install("sed", []);
   R.install("awk", []);
   R.install("find", []);
   R.install("xargs", []);
   R.install("tar", []);
+  R.install("xh", ["xhs"]);
   R.install("kibi", ["nano"]);
   R.install("mwget", ["wget"]);
   R.install("diffutils", ["diff", "cmp", "diff3", "sdiff"]);
