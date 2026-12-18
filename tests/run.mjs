@@ -1,10 +1,27 @@
 import { chromium, firefox } from "playwright";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
 
 const base = pathToFileURL(resolve("../dist/index.html")).href;
 const url = base + "#fast,msh";
 let failed = false;
+
+
+// Builds a tiny repo with the native mavex-pkg (MAVEX_PKG_BIN or ../../mavex-pkg/target/release/mavex-pkg) and returns its dir, or null.
+function nativeRepo() {
+  const bin = process.env.MAVEX_PKG_BIN || resolve("../../mavex-pkg/target/release/mavex-pkg");
+  if (!existsSync(bin)) return null;
+  const d = mkdtempSync(resolve(tmpdir(), "mxrepo-"));
+  mkdirSync(`${d}/src/usr/bin`, { recursive: true }); mkdirSync(`${d}/pub`);
+  writeFileSync(`${d}/src/.MXAINFO`, "format = 1\nname = webpkg\nversion = 3.1\narch = wasm32\nabi = 1\n");
+  writeFileSync(`${d}/src/usr/bin/webpkg`, "web-pkg-ok\n");
+  execFileSync(bin, ["mxa", "pack", `${d}/src`, "-o", `${d}/pub/webpkg-3.1-wasm32.mxa`]);
+  execFileSync(bin, ["mxa", "index", `${d}/pub`]);
+  return `${d}/pub`;
+}
 
 const text = (p) => p.evaluate(() => document.getElementById("screen").innerText);
 
@@ -161,6 +178,15 @@ async function runBrush(name, type) {
   await new Promise((r) => setTimeout(r, 2500));
   await ty("mpkg --version | head -c 20; mpkg -h | grep -c 'search the cached indexes' | sed s/^/mpkg-help-/; mkdir -p /tmp/rp/s/usr/bin /tmp/rp/pub && printf 'format = 1\\nname = rpkg\\nversion = 2.0\\narch = wasm32\\nabi = 1\\n' > /tmp/rp/s/.MXAINFO && echo repo-pkg-ok > /tmp/rp/s/usr/bin/rpkg && mxa pack /tmp/rp/s -o /tmp/rp/pub/rpkg-2.0-wasm32.mxa && mxa index /tmp/rp/pub && echo 'main = file:///tmp/rp/pub' | sudo tee /etc/mxa/repos.list && sudo mpkg update && mpkg search rpk && sudo mpkg install rpkg && cat /usr/bin/rpkg && sudo mpkg remove rpkg && echo repo-done");
   await new Promise((r) => setTimeout(r, 5000));
+  const webRepo = nativeRepo();
+  if (webRepo) {
+    await p.evaluate(() => { globalThis.__mfRepo = globalThis.mavexFetch; });
+    await p.exposeFunction("repoFile", (name) => { const f = `${webRepo}/${name}`; return existsSync(f) ? [...readFileSync(f)] : null; });
+    await p.evaluate(() => { globalThis.mavexFetch = async (r) => { const m = /^https:\/\/repo\.test\/r\/(.+)$/.exec(r.url); const b = m ? await globalThis.repoFile(m[1]) : null; return b ? { kind: 0, status: 200, headers: "content-type: application/octet-stream\n", body: new Uint8Array(b) } : { kind: 0, status: 404, headers: "", body: new Uint8Array(0) }; }; });
+    await ty("echo 'web = https://repo.test/r' | sudo tee /etc/mxa/repos.list && sudo mpkg update && mpkg search webp && sudo mpkg install webpkg && cat /usr/bin/webpkg && sudo mpkg remove webpkg && echo web-done");
+    await new Promise((r) => setTimeout(r, 6000));
+    await p.evaluate(() => { globalThis.mavexFetch = globalThis.__mfRepo; });
+  }
   await ty("cat <<EOF >> hd.txt");
   await ty("heredoc-ok");
   await ty("EOF");
@@ -381,9 +407,10 @@ async function runBrush(name, type) {
   if (!t.includes("option --cert is not supported")) fails.push("curl unsupported option message");
   if (!/\nrnd-40\n/.test(t) || !/\nrnd2-7\n/.test(t) || !t.includes("urandom-differs") || !t.includes("urandom-write-ok")) fails.push("/dev/random and /dev/urandom");
   if (!t.includes("mpkg (mavex-pkg") || !t.includes("mpkg-help-1") || !t.includes("main: 1 packages (unsigned index)") || !t.includes("rpkg 2.0 (main)") || !t.includes("installed rpkg 2.0 [unsigned] from main") || !t.includes("\nrepo-pkg-ok\n") || !t.includes("repo-done")) fails.push("mpkg --version/-h + mxa index + mpkg update/search/install-by-name from a file:// repo");
+  if (webRepo && (!t.includes("web: 1 packages (unsigned index)") || !t.includes("webpkg 3.1 (web)") || !t.includes("installed webpkg 3.1 [unsigned] from web") || !t.includes("\nweb-pkg-ok\n") || !t.includes("web-done"))) fails.push("mpkg update/search/install from an https repo via fetch");
   if (!t.includes("\ntarok\n")) fails.push("tar roundtrip + find | xargs");
   if (!t.includes("< hello world") || !t.includes("> hallo world")) fails.push("diff");
-  const need = [["id", "uid=1000(user) gid=1000(user) groups=1000(user),27(sudo)"], ["shadow denied", "cat: /etc/shadow: Permission denied"], ["sudo", "uid=0(root)"], ["crabfetch localip", "Local IP (d0) > 10.1.2.3"], ["wg selftest", "boringtun OK"], ["wg show", "interface: wg0"], ["wg peer", "allowed ips: 10.9.0.0/24"], ["wg localip", "Local IP (wg0) > 10.9.0.2"], ["ip denied", "RTNETLINK answers: Operation not permitted"], ["ip addr", "d0               UNKNOWN"], ["ip route", "10.1.2.0/24 dev d0 proto kernel scope link src 10.1.2.3"], ["sudo -i", "root@mavex:~#"], ["uname", "\n0.0.43\n"], ["hostname", "\nmavex\n"], ["history", "  1  id"], ["su", "root@mavex:/home/user#"], ["pipe", "\nb\n"]];
+  const need = [["id", "uid=1000(user) gid=1000(user) groups=1000(user),27(sudo)"], ["shadow denied", "cat: /etc/shadow: Permission denied"], ["sudo", "uid=0(root)"], ["crabfetch localip", "Local IP (d0) > 10.1.2.3"], ["wg selftest", "boringtun OK"], ["wg show", "interface: wg0"], ["wg peer", "allowed ips: 10.9.0.0/24"], ["wg localip", "Local IP (wg0) > 10.9.0.2"], ["ip denied", "RTNETLINK answers: Operation not permitted"], ["ip addr", "d0               UNKNOWN"], ["ip route", "10.1.2.0/24 dev d0 proto kernel scope link src 10.1.2.3"], ["sudo -i", "root@mavex:~#"], ["uname", "\n0.0.44\n"], ["hostname", "\nmavex\n"], ["history", "  1  id"], ["su", "root@mavex:/home/user#"], ["pipe", "\nb\n"]];
   for (const [k, v] of need) if (!t.includes(v)) fails.push(k);
   await ty("seq 1 7000"); await w(3000);
   const sb = await p.evaluate(() => document.getElementById("out").textContent.split("\n").length);
