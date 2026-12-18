@@ -2,6 +2,8 @@
 
 A Linux-like OS that runs in a browser tab from a single local `index.html`, built on WebAssembly (no VM, no emulation of the OS itself). It works from `file://`, with no server.
 
+**Try it in your browser: https://mavexos.github.io** (older builds under `/v/`). The same site hosts the package repository at `https://mavexos.github.io/repo/` with `stable`, `testing` and `unstable` suites (`tools/site.sh <version>` publishes a built release there).
+
 Status: 0.0.x pre-release. Tested in Chromium and Firefox.
 
 ## What is in it
