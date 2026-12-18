@@ -265,7 +265,7 @@ fn embed_static_utility_locales(
         if let Some(src) = home.map(|h| h.join("registry/src")) {
             if let Ok(rd) = std::fs::read_dir(src) {
                 for e in rd.flatten() {
-                    if e.path().join("uu_ls-0.12.0").is_dir() {
+                    if std::fs::read_dir(e.path()).is_ok_and(|mut d| d.any(|x| x.is_ok_and(|x| x.file_name().to_string_lossy().starts_with("uu_")))) {
                         found = Some(e.path());
                         break;
                     }
@@ -298,9 +298,27 @@ fn embed_static_utility_locales(
     })?;
 
     // Collect and sort for deterministic builds
-    let mut entries: Vec<_> = std::fs::read_dir(registry_dir)?
-        .filter_map(Result::ok)
-        .collect();
+    // MavexOS: crates vendored next to this one (apps/vendor/uu_*-x.y.z) win over registry copies.
+    let mut entries: Vec<_> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    if let Some(vendor) = Path::new(&manifest_dir).parent() {
+        for e in std::fs::read_dir(vendor)?.filter_map(Result::ok) {
+            let n = e.file_name().to_string_lossy().into_owned();
+            if let Some((u, _)) = n.split_once('-') {
+                if u.starts_with("uu_") {
+                    seen.insert(u.to_string());
+                    entries.push(e);
+                }
+            }
+        }
+    }
+    for e in std::fs::read_dir(registry_dir)?.filter_map(Result::ok) {
+        let n = e.file_name().to_string_lossy().into_owned();
+        if n.split_once('-').is_some_and(|(u, _)| seen.contains(u)) {
+            continue;
+        }
+        entries.push(e);
+    }
     entries.sort_by_key(std::fs::DirEntry::file_name);
 
     for entry in entries {

@@ -16,6 +16,8 @@ pub extern crate windows_sys;
 
 //## internal modules
 
+#[cfg(target_os = "wasi")]
+pub mod mavex;
 mod features; // feature-gated code modules
 mod macros; // crate macros (macro_rules-type; exported to `crate::...`)
 mod mods; // core cross-platform modules

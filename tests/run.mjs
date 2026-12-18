@@ -111,13 +111,13 @@ async function run(name, type) {
   await cmd(p, "ls /etc | cat");
   await cmd(p, "seq 1 100000 | wc -l");
   await cmd(p, "yes | head -n 2");
-  await cmd(p, "cd ~/proj && echo hi | tee uu.txt | tr a-z A-Z && cat uu.txt && ls -l uu.txt");
+  await cmd(p, "cd ~/proj && echo hi | tee uu.txt | tr a-z A-Z && cat uu.txt && ls -l uu.txt && ls -ld /etc/shadow");
   await cmd(p, "ls /nonexistent; echo rc=$?");
   t = await text(p);
   await expect("uutils ls columns", /bin\s+dev\s+etc\s+home\s+proc\s+root\s+run\s+sys\s+tmp\s+usr\s+var/.test(t) && !/bin\netc\nhome/.test(t));
   await expect("uutils pipe", t.includes("hostname") && /\n100000\n/.test(t));
   await expect("yes|head", /\ny\ny\n/.test(t));
-  await expect("tee/tr/cat", t.includes("HI") && /\nhi\n/.test(t) && /-rw\S+ \d+ \S+ \S+ 3 /.test(t));
+  await expect("tee/tr/cat", t.includes("HI") && /\nhi\n/.test(t) && /-rw-r--r-- \d+ user user 3 /.test(t) && /-rw------- \d+ root root \d+ /.test(t));
   await expect("uutils error code", t.includes("ls: cannot access '/nonexistent'") && t.includes("rc=2"));
 
   // JS API
@@ -412,7 +412,7 @@ async function runBrush(name, type) {
   if (webRepo && (!t.includes("web: 1 packages (unsigned index)") || !t.includes("webpkg 3.1 (web)") || !t.includes("installed webpkg 3.1 [unsigned] from web") || !t.includes("\nweb-pkg-ok\n") || !t.includes("web-done"))) fails.push("mpkg update/search/install from an https repo via fetch");
   if (!t.includes("\ntarok\n")) fails.push("tar roundtrip + find | xargs");
   if (!t.includes("< hello world") || !t.includes("> hallo world")) fails.push("diff");
-  const need = [["id", "uid=1000(user) gid=1000(user) groups=1000(user),27(sudo)"], ["shadow denied", "cat: /etc/shadow: Permission denied"], ["sudo", "uid=0(root)"], ["crabfetch localip", "Local IP (d0) > 10.1.2.3"], ["wg selftest", "boringtun OK"], ["wg show", "interface: wg0"], ["wg peer", "allowed ips: 10.9.0.0/24"], ["wg localip", "Local IP (wg0) > 10.9.0.2"], ["ip denied", "RTNETLINK answers: Operation not permitted"], ["ip addr", "d0               UNKNOWN"], ["ip route", "10.1.2.0/24 dev d0 proto kernel scope link src 10.1.2.3"], ["sudo -i", "root@mavex:~#"], ["uname", "\n0.0.46\n"], ["hostname", "\nmavex\n"], ["history", "  1  id"], ["su", "root@mavex:/home/user#"], ["pipe", "\nb\n"]];
+  const need = [["id", "uid=1000(user) gid=1000(user) groups=1000(user),27(sudo)"], ["shadow denied", "cat: /etc/shadow: Permission denied"], ["sudo", "uid=0(root)"], ["crabfetch localip", "Local IP (d0) > 10.1.2.3"], ["wg selftest", "boringtun OK"], ["wg show", "interface: wg0"], ["wg peer", "allowed ips: 10.9.0.0/24"], ["wg localip", "Local IP (wg0) > 10.9.0.2"], ["ip denied", "RTNETLINK answers: Operation not permitted"], ["ip addr", "d0               UNKNOWN"], ["ip route", "10.1.2.0/24 dev d0 proto kernel scope link src 10.1.2.3"], ["sudo -i", "root@mavex:~#"], ["uname", "\n0.0.47\n"], ["hostname", "\nmavex\n"], ["history", "  1  id"], ["su", "root@mavex:/home/user#"], ["pipe", "\nb\n"]];
   for (const [k, v] of need) if (!t.includes(v)) fails.push(k);
   await ty("seq 1 7000"); await w(3000);
   const sb = await p.evaluate(() => document.getElementById("out").textContent.split("\n").length);

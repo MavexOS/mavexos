@@ -13,3 +13,4 @@ strip = true
 brush-core = { path = "vendor/brush-core" }
 boringtun = { path = "vendor/boringtun" }
 uucore = { path = "vendor/uucore" }
+uu_ls = { path = "vendor/uu_ls-0.12.0" }

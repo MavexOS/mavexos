@@ -477,8 +477,11 @@ pub fn canonicalize<P: AsRef<Path>>(
 #[cfg(not(unix))]
 /// Display the permissions of a file
 pub fn display_permissions(metadata: &fs::Metadata, display_file_type: bool) -> String {
-    // MavexOS: std's wasi `readonly()` is always true on current Rust, which made every file show r-x;
-    // wasi has no mode bits to report, so show it as writable like std used to.
+    // MavexOS: real mode from the kernel when available; otherwise std's wasi `readonly()` is always true, so show writable.
+    #[cfg(target_os = "wasi")]
+    if let Some((mode, _, _)) = crate::mavex::owner(metadata) {
+        return display_permissions_unix(mode, display_file_type);
+    }
     #[cfg(target_os = "wasi")]
     let write = 'w';
     #[cfg(not(target_os = "wasi"))]
