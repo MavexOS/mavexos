@@ -3,6 +3,7 @@
 //! of an iproute2-compatible subset over the kernel's virtual netns (netlink-like requests).
 mod ip;
 mod proc;
+mod od;
 mod paths;
 mod auth;
 mod pager;
@@ -445,6 +446,7 @@ fn main() {
         "su" => cmd_su(&args),
         "realpath" => paths::realpath(&args),
         "readlink" => paths::readlink(&args),
+        "od" => od::od(&args),
         "passwd" => auth::passwd(&args),
         "ip" => ip::main(&args),
         "ping" => netutil::ping(&args),

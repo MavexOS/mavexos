@@ -56,7 +56,7 @@ else
   kdir=.scratch/ext/kernel-src
   if [ ! -d "$kdir" ]; then
     git clone -q https://github.com/MavexOS/mavex-kernel "$kdir"
-    git -C "$kdir" checkout -q 2e03aec6b31595192b860a5ec0e02d1547058c1b
+    git -C "$kdir" checkout -q 58494545792753cf373da9e69adde79a19e0a8b7
   fi
 fi
 (cd "$kdir" && cargo build --release --target wasm32-unknown-unknown -p mavex-kernel 2>&1 | tail -1)
