@@ -414,8 +414,28 @@ async function runBrush(name, type) {
   if (webRepo && (!t.includes("web: 1 packages (unsigned index)") || !t.includes("webpkg 3.1 (web)") || !t.includes("installed webpkg 3.1 [unsigned] from web") || !t.includes("\nweb-pkg-ok\n") || !t.includes("web-done"))) fails.push("mpkg update/search/install from an https repo via fetch");
   if (!t.includes("\ntarok\n")) fails.push("tar roundtrip + find | xargs");
   if (!t.includes("< hello world") || !t.includes("> hallo world")) fails.push("diff");
-  const need = [["id", "uid=1000(user) gid=1000(user) groups=1000(user),27(sudo)"], ["shadow denied", "cat: /etc/shadow: Permission denied"], ["sudo", "uid=0(root)"], ["crabfetch localip", "Local IP (d0) > 10.1.2.3"], ["wg selftest", "boringtun OK"], ["wg show", "interface: wg0"], ["wg peer", "allowed ips: 10.9.0.0/24"], ["wg localip", "Local IP (wg0) > 10.9.0.2"], ["ip denied", "RTNETLINK answers: Operation not permitted"], ["ip addr", "d0               UNKNOWN"], ["ip route", "10.1.2.0/24 dev d0 proto kernel scope link src 10.1.2.3"], ["sudo -i", "root@mavex:~#"], ["uname", "\n0.0.49\n"], ["hostname", "\nmavex\n"], ["history", "  1  id"], ["su", "root@mavex:/home/user#"], ["pipe", "\nb\n"]];
+  const need = [["id", "uid=1000(user) gid=1000(user) groups=1000(user),27(sudo)"], ["shadow denied", "cat: /etc/shadow: Permission denied"], ["sudo", "uid=0(root)"], ["crabfetch localip", "Local IP (d0) > 10.1.2.3"], ["wg selftest", "boringtun OK"], ["wg show", "interface: wg0"], ["wg peer", "allowed ips: 10.9.0.0/24"], ["wg localip", "Local IP (wg0) > 10.9.0.2"], ["ip denied", "RTNETLINK answers: Operation not permitted"], ["ip addr", "d0               UNKNOWN"], ["ip route", "10.1.2.0/24 dev d0 proto kernel scope link src 10.1.2.3"], ["sudo -i", "root@mavex:~#"], ["uname", "\n0.0.50\n"], ["hostname", "\nmavex\n"], ["history", "  1  id"], ["su", "root@mavex:/home/user#"], ["pipe", "\nb\n"]];
   for (const [k, v] of need) if (!t.includes(v)) fails.push(k);
+  if (process.env.DEBUG_NEED && fails.length) { const i = t.indexOf("wg selftest"); console.log("DEBUG around wg selftest:\n" + (i < 0 ? "(command not on screen) tail=" + t.slice(-600) : t.slice(i - 100, i + 500))); }
+  // window surfaces (gfx_*): draw, click, keys, close
+  await ty("gfxdemo 64x48 > /tmp/gfx.out &");
+  await w(2500);
+  const pix = (x, y) => p.evaluate(([x, y]) => { const c = document.querySelector(".mxwin canvas"); return c ? [...c.getContext("2d").getImageData(x, y, 1, 1).data] : null; }, [x, y]);
+  const g0 = await pix(63, 0), g1 = await pix(0, 47);
+  if (!g0 || Math.abs(g0[0] - 251) > 2 || g0[1] !== 0 || g0[2] !== 128 || g0[3] !== 255 || !g1 || g1[0] !== 0 || Math.abs(g1[1] - 250) > 3) fails.push("gfx window shows the drawn gradient " + JSON.stringify([g0, g1]));
+  await p.click(".mxwin canvas", { position: { x: 10, y: 10 } });
+  await w(800);
+  const hit = await pix(12, 12);
+  if (!hit || hit[0] !== 255 || hit[1] !== 255 || hit[2] !== 255) fails.push("gfx redraw after a click " + JSON.stringify(hit));
+  await p.keyboard.press("a");
+  await w(500);
+  await p.keyboard.press("Escape");
+  await w(1500);
+  if ((await p.evaluate(() => document.querySelectorAll(".mxwin").length)) !== 0) fails.push("gfx window closes when the program exits");
+  await p.evaluate(() => document.getElementById("sink").focus());
+  await ty("cat /tmp/gfx.out"); await w(800);
+  const gt = await text(p);
+  for (const need of ["gfxdemo: window 64x48 open", "mouse down x=10 y=10 button=0", "key down code=65 char=97 mods=0", "escape"]) if (!gt.includes(need)) fails.push("gfx event: " + need);
   await ty("seq 1 7000"); await w(3000);
   const sb = await p.evaluate(() => document.getElementById("out").textContent.split("\n").length);
   if (sb > 5200) fails.push("scrollback capped");

@@ -13,7 +13,7 @@ SRC=$ROOT/dist/mavexos-$VER
 cd "$SITE"
 git pull -q --ff-only || true
 # the root is the latest build: replace its files but keep repo/, v/ and site metadata
-for f in index.html styles.css scripts.js wasi.js vt.js kernel.wasm.js coreutils.wasm.js brush.wasm.js mavexutils.wasm.js ext-*.wasm.js README.txt VERSION; do rm -f "$f"; done
+for f in index.html styles.css scripts.js wasi.js vt.js gfx.js kernel.wasm.js coreutils.wasm.js brush.wasm.js mavexutils.wasm.js ext-*.wasm.js README.txt VERSION; do rm -f "$f"; done
 for f in "$SRC"/*; do cp "$f" .; done
 echo "$VER" > VERSION
 mkdir -p v

@@ -26,7 +26,7 @@ afy .scratch/ext/diffutils.wasm
 afy .scratch/ext/xh.wasm
 afy .scratch/ext/init.wasm
 afy .scratch/ext/pkg.wasm
-cp web/index.html web/styles.css web/scripts.js web/vt.js .scratch/ext/wasi.js dist/
+cp web/index.html web/styles.css web/scripts.js web/vt.js web/gfx.js .scratch/ext/wasi.js dist/
 python3 - <<'PY'
 import base64, re
 def blob(path, var, extra=""):

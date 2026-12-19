@@ -3,6 +3,7 @@
 //! of an iproute2-compatible subset over the kernel's virtual netns (netlink-like requests).
 mod ip;
 mod proc;
+mod gfx;
 mod od;
 mod usock;
 mod paths;
@@ -448,6 +449,7 @@ fn main() {
         "realpath" => paths::realpath(&args),
         "readlink" => paths::readlink(&args),
         "od" => od::od(&args),
+        "gfxdemo" => gfx::gfxdemo(&args),
         "usock" => usock::usock(&args),
         "passwd" => auth::passwd(&args),
         "ip" => ip::main(&args),
