@@ -4,6 +4,7 @@
 mod ip;
 mod proc;
 mod od;
+mod usock;
 mod paths;
 mod auth;
 mod pager;
@@ -447,6 +448,7 @@ fn main() {
         "realpath" => paths::realpath(&args),
         "readlink" => paths::readlink(&args),
         "od" => od::od(&args),
+        "usock" => usock::usock(&args),
         "passwd" => auth::passwd(&args),
         "ip" => ip::main(&args),
         "ping" => netutil::ping(&args),
